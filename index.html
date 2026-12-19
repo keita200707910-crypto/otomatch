@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>オトマッチ 試作版</title>
+<style>
+/* VOICE: 音楽の学生が毎日ひらく、ふつうのSNSアプリ。飾りすぎず、写真と音が主役
+   IDEA: リール動画のように、楽器や機材の写真が1枚ずつ縦に流れる「音のフィード」
+   PICTURE: 画面いっぱいの写真カード。下に名前・ひとこと・15秒の波形
+   COLOUR and TYPE: 白と黒、アクセントはコーラルレッド1色 / 端末の標準書体（ヒラギノ角ゴ）
+   LAYOUT: 上にロゴ、中央にフィード・プロジェクト・メッセージ、下にアイコン付きタブ */
+:root{color-scheme:light dark;
+  --bg:light-dark(#FFFFFF,#000000);--surface:light-dark(#F4F4F5,#161618);--card:light-dark(#FFFFFF,#111113);
+  --ink:light-dark(#111111,#F2F2F2);--muted:light-dark(#6B6B70,#9A9AA0);--line:light-dark(#E4E4E7,#2A2A2E);
+  --accent:#FF4D5E;--ok:light-dark(#11865A,#4CD38F);
+  --font:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--font);overflow:hidden;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{max-width:460px;height:100dvh;margin:0 auto;display:grid;grid-template-rows:auto 1fr auto;
+  padding:env(safe-area-inset-top,0) max(12px,env(safe-area-inset-right,0)) 0 max(12px,env(safe-area-inset-left,0))}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 2px 8px}
+.logo{font-size:22px;font-weight:800;letter-spacing:-.02em}
+.logo span{color:var(--accent)}
+.pill{font-size:12px;color:var(--muted);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px}
+.view[hidden]{display:none}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none;padding:2px 0}
+.chips button{flex:none;min-height:34px;border:1px solid var(--line);background:var(--bg);font-weight:600;font-size:13px;padding:5px 13px;border-radius:999px;cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+/* 音のフィード */
+.feed{flex:1;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;border-radius:16px;background:#000}
+.card{height:100%;scroll-snap-align:start;scroll-snap-stop:always;position:relative;overflow:hidden;color:#fff}
+.card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.card::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.35) 0%,rgba(0,0,0,0) 22%,rgba(0,0,0,.1) 38%,rgba(0,0,0,.6) 58%,rgba(0,0,0,.92) 100%);pointer-events:none}
+.ctop{position:absolute;left:14px;right:14px;top:14px;display:flex;justify-content:space-between;gap:8px;z-index:2}
+.tag{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.tag.seek{background:var(--accent)}
+.bigplay{position:absolute;left:50%;top:40%;translate:-50% -50%;width:72px;height:72px;border-radius:50%;border:0;background:rgba(0,0,0,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:#fff;font-size:24px;cursor:pointer;z-index:2}
+.info{position:absolute;left:0;right:0;bottom:0;padding:14px 16px 16px;display:flex;flex-direction:column;gap:8px;z-index:2}
+.who{display:flex;align-items:center;gap:10px}
+.who img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid #fff}
+.name{font-size:18px;font-weight:800;line-height:1.2}
+.meta{color:var(--muted);font-size:12.5px}
+.card .meta{color:rgba(255,255,255,.78)}
+.bio{font-size:14px;line-height:1.5}
+.bar{display:flex;align-items:center;gap:10px}
+.wave{flex:1;display:flex;align-items:center;gap:2px;height:26px}
+.wave i{flex:1;background:var(--line);border-radius:2px}
+.card .wave i{background:rgba(255,255,255,.35)}
+.wave i.on{background:var(--accent)!important}
+.time{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+.card .time{color:rgba(255,255,255,.8)}
+.cta{display:flex;gap:8px}
+.btn{min-height:44px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;padding:10px 18px;cursor:pointer}
+.btn.like{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.btn.like svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.btn.like.on{background:var(--accent);border-color:var(--accent)}
+.btn.like.on svg{fill:#fff;stroke:var(--accent);transform:scale(1.12) rotate(-8deg)}
+.btn.pink{background:var(--accent);color:#fff;flex:1}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+.btn[disabled]{background:rgba(255,255,255,.22);color:#fff;cursor:default}
+.hint{font-size:12px;color:var(--muted);text-align:center;flex:none;margin:0}
+/* プロジェクト */
+.scroll>*{flex-shrink:0}
+.scroll{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding-bottom:14px;scrollbar-width:thin}
+.proj{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.cover{position:relative;height:150px}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.cover .tag{position:absolute;left:12px;bottom:12px;color:#fff}
+.pbody{padding:12px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.proj h3{margin:0;font-size:18px;font-weight:800;line-height:1.3}
+.byline{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.byline img{width:24px;height:24px;border-radius:50%;object-fit:cover}
+.slots{display:flex;flex-direction:column}
+.slot{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+.slot b{font-size:14px}
+.slot .ok{font-size:13px;color:var(--ok);font-weight:700}
+.slot .btn{flex:none;min-height:34px;padding:6px 14px;font-size:13px;border-radius:999px}
+.slot.mine{margin:0 -14px;padding:8px 14px;background:color-mix(in srgb,var(--accent) 9%,transparent)}
+.slot .you{display:block;font-size:11px;color:var(--accent);font-weight:700}
+.mini{display:flex;align-items:center;gap:10px}
+.mini .play{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);cursor:pointer;font-size:13px}
+.mini .wave{height:22px}
+.new{border:1px dashed var(--muted);background:none;border-radius:14px;min-height:52px;font-weight:700;cursor:pointer;flex:none}
+.adcard>img{object-position:center}
+.adcard .adwho{color:rgba(255,255,255,.8)}
+.ad .cover .tag{background:rgba(0,0,0,.6)}
+.adwho{font-size:12.5px;color:var(--muted);font-weight:600}
+.adbtn{align-self:stretch}
+.adsheet img{width:100%;height:150px;object-fit:cover;border-radius:12px}
+.adsheet ul{margin:0;padding-left:1.2em;font-size:14px;line-height:1.8}
+.mylist{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted);flex:none}
+.mylist button{flex:none;border:1px solid var(--line);background:none;border-radius:999px;min-height:34px;padding:4px 14px;font-weight:700;font-size:13px;cursor:pointer}
+#pfchips{flex-wrap:wrap}
+/* メッセージ */
+.row{display:flex;align-items:center;gap:12px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;cursor:pointer;text-align:left;width:100%}
+.av{flex:none;width:48px;height:48px;border-radius:50%;object-fit:cover}
+.row b{display:block}.row small{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chathead{display:flex;align-items:center;gap:10px;flex:none;border-bottom:1px solid var(--line);padding-bottom:8px}
+.chathead .av{width:38px;height:38px}
+.back{border:0;background:none;font-size:22px;cursor:pointer;width:40px;height:40px}
+.msgs{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px 0}
+.msg{max-width:80%;padding:8px 13px;border-radius:18px;font-size:14px;background:var(--surface);align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff}
+.sys{align-self:center;font-size:12px;color:var(--muted);text-align:center;margin:4px 0}
+.quick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;flex:none}
+.quick button{flex:none;border:1px solid var(--line);background:none;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.compose{display:flex;gap:8px;flex:none;padding-bottom:8px}
+input,textarea{font:16px var(--font);color:var(--ink);background:var(--surface);border:1px solid transparent;border-radius:12px;padding:10px 12px;width:100%}
+.compose input{border-radius:999px}
+.compose .btn{border-radius:999px;flex:none;white-space:nowrap}
+.empty{margin:auto;text-align:center;color:var(--muted);padding:24px}
+.empty b{display:block;font-size:17px;color:var(--ink);margin-bottom:6px}
+.feed .empty{color:#bbb}.feed .empty b{color:#fff}
+/* タブ */
+nav{display:grid;grid-template-columns:repeat(3,1fr);padding:6px 0 max(8px,env(safe-area-inset-bottom,0));border-top:1px solid var(--line)}
+nav button{border:0;background:none;min-height:50px;font-weight:600;font-size:11px;color:var(--muted);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;position:relative}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button[aria-selected=true]{color:var(--ink)}
+.badge{position:absolute;top:4px;left:calc(50% + 6px);min-width:17px;padding:0 5px;border-radius:9px;background:var(--accent);color:#fff;font-size:10.5px;line-height:17px;font-weight:700}
+.badge:empty{display:none}
+/* 重なる画面 */
+.layer{position:fixed;inset:0;z-index:20;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:24px}
+.layer[hidden]{display:none}
+#start{background:#000;color:#fff;align-items:flex-end;padding:0}
+#start .slides{position:absolute;inset:0;overflow:hidden}
+#start .slides i{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;animation:slide 20s linear infinite}
+#start .slides i:nth-child(1){background-image:url(img/s1.jpg);animation-delay:-1s}
+#start .slides i:nth-child(2){background-image:url(img/s2.jpg);animation-delay:4s}
+#start .slides i:nth-child(3){background-image:url(img/s3.jpg);animation-delay:9s}
+#start .slides i:nth-child(4){background-image:url(img/s4.jpg);animation-delay:14s}
+@keyframes slide{0%{opacity:0;transform:scale(1.08)}6%{opacity:1}25%{opacity:1}31%{opacity:0;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#start .slides i{animation:none}#start .slides i:nth-child(1){opacity:1}}
+#start::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.55) 40%,rgba(0,0,0,.92))}
+#start .box{position:relative;z-index:2;max-width:460px;padding:24px 20px max(24px,env(safe-area-inset-bottom,0));text-align:left;align-items:stretch}
+#start .chips{flex-wrap:wrap}
+#start .chips button{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff}
+#start .chips button[aria-pressed=true]{background:#fff;color:#111;border-color:#fff}
+#start .note{color:rgba(255,255,255,.7)}
+.box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center;align-items:center}
+.box h1{margin:0;font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}.box h1 span{color:var(--accent)}
+.box h2{margin:0;font-size:30px;font-weight:800}
+.box p{margin:0}
+.pair{display:flex;justify-content:center}
+.pair img{width:88px;height:88px;border-radius:50%;object-fit:cover;border:3px solid var(--bg)}
+.pair img+img{margin-left:-18px}
+.sheet{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.18)}
+.sheet h3{margin:0;font-size:18px;font-weight:800}
+.sheet label{font-size:13px;font-weight:700;display:flex;flex-direction:column;gap:6px}
+.sheet .chips{flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:90px;translate:-50% 0;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+.note{font-size:12px;color:var(--muted);margin:0}
+@media (prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">オト<span>マッチ</span></div>
+    <span class="pill" id="me-pill">試作版</span>
+  </header>
+  <main>
+    <section class="view" id="v-feed">
+      <div class="chips" id="chips"></div>
+      <div class="feed" id="feed"></div>
+      <p class="hint">上にスクロールすると、次の人の15秒の音が流れます</p>
+    </section>
+    <section class="view" id="v-proj" hidden>
+      <div class="scroll" id="projlist"></div>
+    </section>
+    <section class="view" id="v-msg" hidden></section>
+  </main>
+  <nav role="tablist">
+    <button role="tab" id="t-feed" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>音でさがす</button>
+    <button role="tab" id="t-proj" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>プロジェクト</button>
+    <button role="tab" id="t-msg" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>メッセージ<span class="badge" id="badge"></span></button>
+  </nav>
+</div>
+
+<div class="layer" id="start">
+  <div class="slides" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <div class="box">
+    <h1>オト<span>マッチ</span></h1>
+    <p><b>音で出会って、曲で仲間になる。</b></p>
+    <p style="font-size:14px;opacity:.85">あなたのできることを選んでください（いくつでも）</p>
+    <div class="chips" id="mychips"></div>
+    <button class="btn pink" id="go">はじめる</button>
+    <p class="note">試作版です。出てくる人・曲・お店の広告はすべて架空のサンプルで、音はこのページの中で作った仮の音です。</p>
+  </div>
+</div>
+<div class="layer" id="matchlayer" hidden><div class="box" id="matchbox"></div></div>
+<div class="layer" id="newlayer" hidden>
+  <form class="sheet" id="newform">
+    <h3>曲の仲間を募集する</h3>
+    <label>曲のタイトル<input id="nf-title" maxlength="30" placeholder="例：はじまりの歌" required></label>
+    <label>募集するパート<div class="chips" id="nf-roles"></div></label>
+    <label>ひとこと<textarea id="nf-text" rows="2" maxlength="80" placeholder="例：サビまでできています。一緒に完成させたい！"></textarea></label>
+    <div class="cta"><button type="button" class="btn ghost" id="nf-cancel">やめる</button><button class="btn pink">募集する</button></div>
+  </form>
+</div>
+<div class="layer" id="adlayer" hidden><div class="sheet adsheet" id="adsheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const ROLES=["作曲","作詞","ボーカル","ラッパー","編曲","MIXエンジニア","レコーディングエンジニア","DJ","ダンサー","ドラム","ベース","ギター","キーボード","音楽ビジネス"];
+const PEOPLE=[
+ {id:1,name:"ユウ",role:"作曲",seek:"作詞・歌 募集",area:"大阪・専門学生",genre:"J-POP / バラード",bio:"メロディを書くのが得意です。この曲に歌詞と歌をつけてくれる人を探しています。",c:["#2E46D6","#F2387F"],bpm:84,root:261.6,wave:"triangle",mel:[0,null,4,7,9,null,7,4,2,null,4,null,0,null,null,null],kick:[0,8],auto:true},
+ {id:2,name:"魔裟斗",role:"ボーカル",seek:"作曲・編曲 募集",area:"大阪・専門学生",genre:"R&B / シティポップ",bio:"低めの声が武器です。自分のために曲を書いてくれる人と、一緒に1曲作りたい。",c:["#F2387F","#FFB547"],bpm:96,root:293.7,wave:"sine",mel:[7,null,5,3,null,0,3,null,5,null,7,10,null,7,null,null],kick:[0,6,10],auto:true},
+ {id:3,name:"Kohaku Beats",role:"編曲",seek:"ボーカル 募集",area:"福岡・卒業生",genre:"エレクトロ / トラップ",bio:"トラックを作って3年。ストックが30曲あります。声をのせてくれる人と配信まで走りたいです。",c:["#0F8F6F","#2E46D6"],bpm:140,root:220,wave:"square",mel:[0,0,null,3,null,0,null,7,null,5,3,null,0,null,null,3],kick:[0,3,8,11],auto:true},
+ {id:4,name:"タケル",role:"ドラム",seek:"バンド・曲 募集",area:"名古屋・専門学生",genre:"ロック / ポップパンク",bio:"速い曲が好きなドラマーです。ライブもレコーディングも、本気でやる仲間を探しています。",c:["#2E46D6","#0F8F6F"],bpm:168,root:329.6,wave:"sawtooth",mel:[0,null,0,null,5,null,5,null,7,null,7,null,5,null,4,null],kick:[0,4,8,12],auto:true},
+ {id:5,name:"ささき ゆら",role:"作詞",seek:"作曲 募集",area:"東京・社会人",genre:"フォーク / シティポップ",bio:"ノートに書きためた歌詞が50曲ぶんあります。メロディをつけてくれる人と出会いたいです。",c:["#FFB547","#F2387F"],bpm:76,root:246.9,wave:"triangle",mel:[4,null,2,null,0,null,null,null,2,4,null,7,null,4,null,null],kick:[0],auto:false},
+ {id:6,name:"Studio 6畳",role:"MIXエンジニア",seek:"仕上げたい曲 募集",area:"名古屋・オンライン",genre:"J-POP / ロック",bio:"ミックスとマスタリングを担当します。デモを「ちゃんとした音」に仕上げるお手伝いをします。",c:["#F2387F","#2E46D6"],bpm:120,root:196,wave:"sawtooth",mel:[0,null,7,null,12,null,7,null,3,null,10,null,7,null,3,null],kick:[0,8],auto:true},
+ {id:7,name:"ミナト",role:"ベース",seek:"バンド・曲 募集",area:"京都・専門学生",genre:"ファンク / ネオソウル",bio:"指弾きのグルーヴが好きです。セッションから始めて、気が合えば一緒に曲を作りたい。",c:["#0F8F6F","#FFB547"],bpm:104,root:110,wave:"square",mel:[0,null,0,12,null,10,null,7,null,0,null,3,5,null,7,null],kick:[0,7,10],auto:true},
+ {id:9,name:"MC ジョシュア",role:"ラッパー",seek:"トラック 募集",area:"大阪・専門学生",genre:"ヒップホップ / ローファイ",bio:"サイファー出身のラッパーです。太いビートを作れる人と、EPを1枚作りたいです。",c:["#F2387F","#0F8F6F"],bpm:90,root:174.6,wave:"square",mel:[0,null,null,0,null,null,3,null,0,null,null,null,5,null,3,null],kick:[0,7,10],auto:true},
+ {id:10,name:"リク",role:"DJ",seek:"曲・イベント 募集",area:"大阪・卒業生",genre:"ハウス / テクノ",bio:"クラブでDJをしています。オリジナル曲のリミックスや、イベントで一緒に盛り上げる仲間を探しています。",c:["#2E46D6","#FFB547"],bpm:124,root:220,wave:"sawtooth",mel:[0,null,12,null,0,null,10,null,0,null,12,null,7,null,10,null],kick:[0,4,8,12],auto:true},
+ {id:11,name:"ハル",role:"レコーディングエンジニア",seek:"録りたい曲 募集",area:"東京・専門学生",genre:"レコーディング全般",bio:"レコーディングエンジニアを目指しています。歌や楽器の録音を担当して、いい音で残すお手伝いをします。",c:["#0F8F6F","#F2387F"],bpm:100,root:261.6,wave:"sine",mel:[0,4,7,null,4,null,0,null,2,5,9,null,5,null,2,null],kick:[0,8],auto:true},
+ {id:12,name:"モモ",role:"音楽ビジネス",seek:"アーティスト 募集",area:"大阪・専門学生",genre:"ライブ企画 / SNS / 配信",bio:"ライブの企画、SNSでの宣伝、配信リリースの手続きを担当します。いい曲を、ちゃんと届けたいです。",c:["#FFB547","#0F8F6F"],bpm:110,root:293.7,wave:"triangle",mel:[0,null,4,null,7,null,4,null,5,null,9,null,7,null,null,null],kick:[0,6,8],auto:true},
+ {id:13,name:"ラシカ",role:"ダンサー",seek:"踊れる曲・MV 募集",area:"大阪・専門学生",genre:"ヒップホップ / K-POP",bio:"ダンス歴8年です。自分たちのオリジナル曲で踊りたい！MVやライブで一緒に作品を作れる人を探しています。",c:["#2E46D6","#F2387F"],bpm:118,root:220,wave:"square",mel:[0,null,0,7,null,5,null,3,0,null,0,7,null,10,null,7],kick:[0,4,8,12],auto:true},
+ {id:14,name:"ソウタ",role:"キーボード",seek:"バンド・曲 募集",area:"神戸・専門学生",genre:"ポップス / フュージョン",bio:"ピアノ歴12年、最近はシンセも弾いています。バンドの音に厚みを出すのが得意です。キーボードがいないバンドさん、ぜひ。",c:["#0F8F6F","#2E46D6"],bpm:112,root:261.6,wave:"triangle",mel:[0,4,7,11,12,null,11,7,5,9,12,null,9,null,7,null],kick:[0,8],auto:true},
+ {id:8,name:"アオイ",role:"ギター",seek:"ボーカル 募集",area:"大阪・専門学生",genre:"オルタナ / エモ",bio:"きれいなアルペジオと、うるさいギターの両方が好きです。歌ってくれる人を探しています。",c:["#FFB547","#2E46D6"],bpm:132,root:196,wave:"triangle",mel:[0,7,12,7,3,7,10,7,0,7,12,7,5,9,12,9],kick:[0,10],auto:true}
+];
+const PROJ=[
+ {id:"p1",title:"夏のおわりに",owner:1,text:"サビまでできています。歌とバンドの音で完成させたい！",slots:[["ボーカル",null],["ドラム",null],["ベース","ミナト"],["MIXエンジニア",null]]},
+ {id:"p2",title:"Neon City",owner:3,text:"夜の街っぽいトラックです。歌かラップをのせてください。",slots:[["作詞",null],["ボーカル",null],["ラッパー",null],["編曲","Kohaku Beats"]]},
+ {id:"p3",title:"学園祭ライブ用の新曲",owner:4,text:"12月のライブで1曲だけオリジナルをやりたいです。",slots:[["ギター",null],["ボーカル","魔裟斗"],["ドラム","タケル"],["ベース",null],["キーボード",null],["音楽ビジネス",null]]},
+ {id:"p4",title:"Midnight Cypher",owner:9,text:"ラップは3曲ぶん書けています。ビートとライブの音まわりを一緒に作ってほしいです。",slots:[["編曲",null],["DJ",null],["ダンサー",null],["レコーディングエンジニア",null]]},
+ {id:"p5",title:"はじめての配信リリース",owner:2,text:"自分の曲をはじめて配信で出したいです。録音から宣伝まで手伝ってくれる人を募集します。",slots:[["作曲","ユウ"],["レコーディングエンジニア",null],["MIXエンジニア",null],["音楽ビジネス",null]]}
+];
+const ADS=[
+ {id:"shop",img:"ad-shop",who:"おとのわ楽器 心斎橋店",head:"学生限定　弦・スティック・ケーブル 20%オフ",text:"レジでオトマッチの画面を見せるだけ。初めての楽器選びの相談も歓迎です。",btn:"クーポンを見る",detail:["クーポンコード：OTO-2026","期間：2027年1月31日まで","対象：弦・スティック・ケーブル・ピック"],act:"クーポンを保存しました"},
+ {id:"live",img:"ad-live",who:"LIVE SPACE ソラノオト（大阪・堀江）",head:"1月の対バンイベント　出演バンド募集",text:"学生はチケットノルマなし。オトマッチで組んだばかりのバンドも大歓迎です。",btn:"出演を申しこむ",detail:["日にち：2027年1月23日（土）","持ち時間：1組20分","応募しめきり：12月25日"],act:"出演の申しこみを送りました"},
+ {id:"studio",img:"ad-studio",who:"リハーサルスタジオ ヒビキ堂",head:"平日の昼は学生1時間550円",text:"マッチした相手と、まずは1回音を合わせてみませんか。ドラム・アンプ完備。",btn:"空き時間を見る",detail:["料金：平日11時〜17時 学生1時間550円","部屋：3部屋（最大6人）","機材：ドラムセット・ギター/ベースアンプ"],act:"予約のリクエストを送りました"}
+];
+const OPEN={1:"いいねありがとうございます！ユウです。音、聴いてくれてうれしいです。",2:"はじめまして、魔裟斗です。いいねありがとうございます！どんな音楽が好きなんですか？",3:"いいねありがとうございます！Kohakuです。ふだんはどんな曲を作ってますか？",4:"どうも、タケルです！いいねありがとうございます。",6:"はじめまして。いいねありがとうございます、うれしいです。",7:"いいねありがとう！ミナトです。好きなベーシストとかいますか？",8:"はじめまして、アオイです！好きなバンド教えてください。",9:"いいねありがと！ジョシュアです。ふだんどんなの聴いてます？",10:"どうも、リクです！いいねありがとうございます。",11:"はじめまして、ハルです。いいねありがとうございます！",13:"いいねありがとうございます！ラシカです。どんなジャンルの曲を作ってますか？",14:"いいねありがとうございます！ソウタです。ふだんどんなバンドで弾いてるんですか？",12:"モモです、いいねありがとうございます！どんな活動してるんですか？"};
+const IMG={"作曲":"sakkyoku","作詞":"sakushi","ボーカル":"vocal","ラッパー":"rap","編曲":"henkyoku","MIXエンジニア":"mix","レコーディングエンジニア":"engineer","DJ":"dj","ダンサー":"dancer","キーボード":"keyboard","ドラム":"drum","ベース":"bass","ギター":"guitar","音楽ビジネス":"business"};
+const PIMG={p1:"p1",p2:"p2",p3:"p3",p4:"p4",p5:"p5"};
+const src=p=>`img/${IMG[p.role]}.jpg`;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const P=id=>PEOPLE.find(p=>p.id===id);
+let pf="need",me=[],filter="すべて",chats={},order=[],unread=0,sent={},liked={},audioOn=false;
+
+/* ---- 仮の音（Web Audio） ---- */
+let ac=null,noise=null,stopCur=null,curKey=null,t0=0,raf=0;
+function ctx(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();
+  noise=ac.createBuffer(1,ac.sampleRate*.2,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;}
+  if(ac.state==="suspended")ac.resume();return ac;}
+function play(p,key,onTick,onEnd){
+  stop();const a=ctx(),out=a.createGain();out.gain.value=.22;out.connect(a.destination);
+  const spb=60/p.bpm/4;let step=0,t=a.currentTime+.05;const end=t+15;t0=t;curKey=key;
+  const env=(node,tm,peak,len)=>{const g=a.createGain();g.gain.setValueAtTime(.0001,tm);g.gain.exponentialRampToValueAtTime(peak,tm+.01);g.gain.exponentialRampToValueAtTime(.0001,tm+len);node.connect(g);g.connect(out);return g;};
+  const sched=()=>{while(t<a.currentTime+.25&&t<end){const s=step%16;
+    if(p.kick.includes(s)){const o=a.createOscillator();o.frequency.setValueAtTime(140,t);o.frequency.exponentialRampToValueAtTime(40,t+.25);env(o,t,1,.3);o.start(t);o.stop(t+.32);}
+    if(s%2===0){const n=a.createBufferSource(),f=a.createBiquadFilter();n.buffer=noise;f.type="highpass";f.frequency.value=7000;n.connect(f);env(f,t,.25,.05);n.start(t);n.stop(t+.06);}
+    const m=p.mel[s];if(m!=null){const o=a.createOscillator();o.type=p.wave;o.frequency.value=p.root*2**(m/12);env(o,t,.35,spb*1.8);o.start(t);o.stop(t+spb*2);}
+    if(s===0){[0,4,7].forEach(iv=>{const o=a.createOscillator();o.type="sine";o.frequency.value=p.root/2*2**(((step/16|0)%2?iv-2:iv)/12);env(o,t,.12,spb*15);o.start(t);o.stop(t+spb*16);});}
+    step++;t+=spb;}};
+  sched();const iv=setInterval(sched,60);
+  const tick=()=>{const e=Math.min(15,a.currentTime-t0);onTick(e/15,e);if(e>=15){stop();onEnd&&onEnd();return;}raf=requestAnimationFrame(tick);};
+  raf=requestAnimationFrame(tick);
+  stopCur=()=>{clearInterval(iv);cancelAnimationFrame(raf);out.gain.setTargetAtTime(0,a.currentTime,.04);setTimeout(()=>out.disconnect(),400);};
+}
+function stop(){if(stopCur){stopCur();stopCur=null;const k=curKey;curKey=null;resetUI(k);}}
+
+/* ---- 見た目の部品 ---- */
+function bars(seed,n=40){let s=seed*9301;return Array.from({length:n},()=>{s=(s*9301+49297)%233280;return `<i style="height:${18+(s/233280)*82}%"></i>`}).join("")}
+function paint(){}
+function setWave(el,f){const is=el.querySelectorAll("i"),n=Math.floor(f*is.length);is.forEach((v,i)=>v.classList.toggle("on",i<n));}
+function resetUI(k){if(!k)return;const el=document.querySelector(`[data-key="${k}"]`);if(!el)return;setWave(el,0);
+  const b=el.querySelector(".bigplay,.play");if(b)b.textContent="▶";const tm=el.querySelector(".time");if(tm)tm.textContent="0:00 / 0:15";}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),1800);}
+
+/* ---- 音でさがす ---- */
+function renderChips(){$("#chips").innerHTML=["すべて",...ROLES].map(r=>`<button aria-pressed="${r===filter}">${r}</button>`).join("");
+  [...$("#chips").children].forEach(b=>b.onclick=()=>{filter=b.textContent;stop();renderChips();renderFeed();});}
+function renderFeed(){
+  const list=PEOPLE.filter(p=>filter==="すべて"||p.role===filter);const f=$("#feed");f.scrollTop=0;
+  f.innerHTML=list.length?list.map((p,pi)=>`<article class="card" data-key="f${p.id}" data-id="${p.id}">
+    <img src="${src(p)}" alt="" loading="lazy">
+    <div class="ctop"><span class="tag">${p.role}</span><span class="tag seek">${p.seek}</span></div>
+    <button class="bigplay" aria-label="15秒試聴">▶</button>
+    <div class="info"><div class="who"><img src="${src(p)}" alt=""><div><div class="name">${p.name}</div><div class="meta">${p.area}・${p.genre}</div></div></div>
+    <div class="bio">${p.bio}</div>
+    <div class="bar"><div class="wave">${bars(p.id)}</div><span class="time">0:00 / 0:15</span></div>
+    <div class="cta"><button class="btn like${liked[p.id]?" on":""}" aria-pressed="${!!liked[p.id]}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg><span>${liked[p.id]?"いいね済み":"いいね"}</span></button></div></div></article>`+(pi%3===2?feedAd(ADS[((pi+1)/3-1)%ADS.length]):"")).join("")
+    :`<div class="empty"><b>まだいません</b>この担当の人はまだ登録されていません。</div>`;
+  f.querySelectorAll("canvas").forEach(paint);
+  f.querySelectorAll(".adcard .adbtn").forEach(b=>b.onclick=()=>{stop();openAd(b.dataset.a);});
+  f.querySelectorAll(".card[data-id]").forEach(c=>{const p=P(+c.dataset.id),bp=c.querySelector(".bigplay"),lk=c.querySelector(".like");
+    
+    bp.onclick=()=>{if(curKey===c.dataset.key){stop();audioOn=false;return;}audioOn=true;start(c);};
+    lk.onclick=()=>like(p,lk);});
+  observe();
+}
+function start(c){const p=P(+c.dataset.id),bp=c.querySelector(".bigplay"),tm=c.querySelector(".time"),w=c.querySelector(".wave");
+  play(p,c.dataset.key,(f,e)=>{setWave(w,f);tm.textContent=`0:${String(Math.floor(e)).padStart(2,"0")} / 0:15`;},
+    ()=>{let nx=c.nextElementSibling;while(nx&&!nx.dataset.id)nx=nx.nextElementSibling;if(nx&&audioOn)nx.scrollIntoView({behavior:"smooth"});});
+  bp.textContent="❚❚";}
+let io=null;
+function observe(){if(io)io.disconnect();io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&e.intersectionRatio>.6&&audioOn&&curKey!==e.target.dataset.key&&!$("#v-feed").hidden)start(e.target);});},{root:$("#feed"),threshold:[.6]});
+  document.querySelectorAll("#feed .card[data-id]").forEach(c=>io.observe(c));}
+function like(p,btn){if(liked[p.id])return;liked[p.id]=true;btn.classList.add("on");btn.setAttribute("aria-pressed","true");btn.querySelector("span").textContent="いいね済み";
+  if(!p.auto){toast(`${p.name}さんにいいねしました`);return;}
+  setTimeout(()=>{addChat(p.id,[{sys:"マッチしました"},{t:OPEN[p.id]||"よろしくお願いします！"}]);
+    $("#matchbox").innerHTML=`<div class="pair"><img src="img/s1.jpg" alt=""><img src="${src(p)}" alt=""></div><h2>マッチ！</h2><p><b>${esc(p.name)}</b>さんも、あなたにいいねしていました。</p>
+    <button class="btn pink" id="m-go" style="width:100%">メッセージを送る</button><button class="btn ghost" id="m-later" style="width:100%">さがし続ける</button>`;
+    $("#matchlayer").hidden=false;$("#m-go").onclick=()=>{$("#matchlayer").hidden=true;tab("msg");openChat(p.id);};$("#m-later").onclick=()=>$("#matchlayer").hidden=true;},350);}
+
+/* ---- プロジェクト ---- */
+function renderProj(){
+  const list=pf==="need"?PROJ.filter(j=>j.owner&&j.slots.some(([r,n],i)=>!n&&me.includes(r))):PROJ;
+  const top=`<div class="chips" id="pfchips">${[["need","あなたを必要としている"],["all","すべてのプロジェクト"]].map(([k,l])=>`<button aria-pressed="${pf===k}" data-k="${k}">${l}</button>`).join("")}</div>
+    <div class="mylist"><span>${me.length?"あなたのできること："+esc(me.join("・")):"できることがまだ選ばれていません"}</span><button id="chgme">変える</button></div>`;
+  const empty=pf==="need"?`<div class="empty"><b>${me.length?"今は見つかりませんでした":"できることを選んでください"}</b>${me.length?"あなたのできることを募集しているプロジェクトは、今はありません。":"「変える」から、あなたのできることを選ぶと、それを必要としているプロジェクトが出てきます。"}</div>`:"";
+  $("#projlist").innerHTML=top+`<button class="new" id="newbtn">＋ 曲の仲間を募集する</button>`+(list.length?"":empty)+list.map((j,ji)=>{const o=j.owner?P(j.owner):null,who=o?o.name:"あなた";
+    return `<article class="proj" data-key="${j.id}"><div class="cover"><img src="img/${PIMG[j.id]||"pnew"}.jpg" alt="" loading="lazy"><span class="tag">募集中 ${j.slots.filter(x=>!x[1]).length}パート</span></div><div class="pbody">
+    <div><h3>${esc(j.title)}</h3><div class="byline">${o?`<img src="${src(o)}" alt="">`:""}${esc(who)}${o?"・"+o.role:""}の曲</div></div>
+    <div>${esc(j.text)}</div>
+    <div class="mini"><button class="play" aria-label="デモを15秒試聴" data-o="${j.owner||1}">▶</button><div class="wave">${bars(j.title.length+7,32)}</div><span class="time">0:00 / 0:15</span></div>
+    <div class="slots">${j.slots.map(([r,n],i)=>`<div class="slot${!n&&me.includes(r)?" mine":""}"><b>${esc(r)}${!n&&me.includes(r)?`<small class="you">あなたのできること</small>`:""}</b>${n?`<span class="ok">${esc(n)}さんに決定</span>`:
+      !j.owner?`<span class="meta">募集中</span>`:sent[j.id+i]?`<span class="meta">参加希望を送信済み</span>`:`<button class="btn pink" data-j="${j.id}" data-i="${i}">参加したい</button>`}</div>`).join("")}</div></div></article>`+(ji%2===0&&ADS[ji/2]?adHTML(ADS[ji/2]):"")}).join("")+(list.length<2?adHTML(ADS[1]):"");
+  $("#newbtn").onclick=openNew;
+  $("#projlist").querySelectorAll(".adbtn").forEach(b=>b.onclick=()=>openAd(b.dataset.a));
+  $("#pfchips").querySelectorAll("button").forEach(b=>b.onclick=()=>{pf=b.dataset.k;stop();renderProj();});
+  $("#chgme").onclick=()=>{stop();$("#start").hidden=false;};
+  $("#projlist").querySelectorAll(".mini .play").forEach(b=>b.onclick=()=>{const card=b.closest(".proj"),k=card.dataset.key;
+    if(curKey===k){stop();return;}const w=card.querySelector(".wave"),tm=card.querySelector(".time");
+    play(P(+b.dataset.o),k,(f,e)=>{setWave(w,f);tm.textContent=`0:${String(Math.floor(e)).padStart(2,"0")} / 0:15`;});b.textContent="❚❚";});
+  $("#projlist").querySelectorAll(".slot .btn").forEach(b=>b.onclick=()=>{const j=PROJ.find(x=>x.id===b.dataset.j),i=+b.dataset.i,r=j.slots[i][0];
+    sent[j.id+i]=true;renderProj();toast(`「${j.title}」の${r}に参加希望を送りました`);
+    addChat(j.owner,[{sys:`「${j.title}」の${r}に参加希望を送りました`}]);
+    setTimeout(()=>addChat(j.owner,[{t:`参加希望ありがとうございます！${j.owner?P(j.owner).name:""}です。どんな音楽をやってるか、よかったら教えてください。`}]),1200);});
+}
+function feedAd(a){return `<article class="card adcard"><img src="img/${a.img}.jpg" alt="" loading="lazy">
+  <div class="ctop"><span class="tag">PR</span><span class="tag">広告</span></div>
+  <div class="info"><div class="adwho">${a.who}</div><div class="name">${a.head}</div><div class="bio">${a.text}</div>
+  <div class="cta"><button class="btn pink adbtn" data-a="${a.id}">${a.btn}</button></div></div></article>`;}
+function adHTML(a){return `<article class="proj ad"><div class="cover"><img src="img/${a.img}.jpg" alt="" loading="lazy"><span class="tag">PR</span></div><div class="pbody">
+  <div class="adwho">${a.who}</div><h3>${a.head}</h3><div>${a.text}</div><button class="btn ghost adbtn" data-a="${a.id}">${a.btn}</button></div></article>`;}
+function openAd(id){const a=ADS.find(x=>x.id===id);
+  $("#adsheet").innerHTML=`<img src="img/${a.img}.jpg" alt=""><div class="adwho">PR・${a.who}</div><h3>${a.head}</h3><ul>${a.detail.map(d=>`<li>${d}</li>`).join("")}</ul>
+  <div class="cta"><button type="button" class="btn ghost" id="ad-close">とじる</button><button type="button" class="btn pink" id="ad-go">${a.btn}</button></div>`;
+  $("#adlayer").hidden=false;$("#ad-close").onclick=()=>$("#adlayer").hidden=true;
+  $("#ad-go").onclick=()=>{$("#adlayer").hidden=true;toast(a.act);};}
+function openNew(){$("#nf-roles").innerHTML=ROLES.map(r=>`<button type="button" aria-pressed="false">${r}</button>`).join("");
+  [...$("#nf-roles").children].forEach(b=>b.onclick=()=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"));
+  $("#nf-title").value="";$("#nf-text").value="";$("#newlayer").hidden=false;$("#nf-title").focus();}
+$("#nf-cancel").onclick=()=>$("#newlayer").hidden=true;
+$("#newform").onsubmit=e=>{e.preventDefault();const t=$("#nf-title").value.trim();if(!t)return;
+  const rs=[...$("#nf-roles").children].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.textContent);
+  if(!rs.length){toast("募集するパートを1つ以上えらんでください");return;}
+  PROJ.unshift({id:"u"+Date.now(),title:t,owner:null,text:$("#nf-text").value.trim()||"一緒に曲を完成させましょう！",slots:rs.map(r=>[r,null])});
+  $("#newlayer").hidden=true;renderProj();toast("募集を出しました");};
+
+/* ---- メッセージ ---- */
+function addChat(id,ms){if(!chats[id])chats[id]=[];chats[id].push(...ms);order=[id,...order.filter(x=>x!==id)];
+  if($("#v-msg").hidden||openId!==id){unread++;}else drawMsgs();$("#badge").textContent=unread||"";if(!$("#v-msg").hidden&&openId==null)renderList();}
+let openId=null;
+function renderList(){openId=null;const v=$("#v-msg");
+  v.innerHTML=order.length?`<div class="scroll">${order.map(id=>{const p=P(id),last=chats[id].filter(m=>m.t).slice(-1)[0]||chats[id].slice(-1)[0];
+    return `<button class="row" data-id="${id}"><img class="av" src="${src(p)}" alt=""><div><b>${esc(p.name)}</b><small>${p.role}・${esc(last.t||last.sys)}</small></div></button>`}).join("")}</div>`
+    :`<div class="empty"><b>まだメッセージはありません</b>「音でさがす」で「いいね」を押すか、プロジェクトに参加してみてください。</div>`;
+  v.querySelectorAll(".row").forEach(r=>r.onclick=()=>openChat(+r.dataset.id));}
+function openChat(id){openId=id;const p=P(id),v=$("#v-msg");
+  v.innerHTML=`<div class="chathead"><button class="back" id="back" aria-label="もどる">←</button><img class="av" src="${src(p)}" alt=""><div><b>${esc(p.name)}</b><div class="meta">${p.role}・${p.area}</div></div></div>
+  <div class="msgs" id="msgs"></div>
+  <div class="quick">${["はじめまして！音、聴きました","好きなアーティストは誰ですか？","今度ゆっくり話しませんか？"].map(q=>`<button>${q}</button>`).join("")}</div>
+  <form class="compose" id="compose"><input id="mi" placeholder="メッセージを入力" autocomplete="off"><button class="btn">送信</button></form>`;
+  drawMsgs();$("#back").onclick=renderList;
+  v.querySelectorAll(".quick button").forEach(b=>b.onclick=()=>send(b.textContent));
+  $("#compose").onsubmit=e=>{e.preventDefault();const t=$("#mi").value.trim();if(t){send(t);$("#mi").value="";}};}
+function send(t){const id=openId;chats[id].push({t,me:true});drawMsgs();
+  const r=/聴きました/.test(t)?"ありがとうございます！気に入ってもらえてうれしいです。":/アーティスト/.test(t)?"最近はシティポップばっかり聴いてます！そっちはどうですか？":/話しませんか/.test(t)?"ぜひ！まずはここで少し話してから、通話とかどうですか？":"なるほど！もっと聞かせてください。";
+  setTimeout(()=>{if(chats[id]){chats[id].push({t:r});if(openId===id)drawMsgs();}},900);}
+function drawMsgs(){const m=$("#msgs");if(!m)return;m.innerHTML="";chats[openId].forEach(x=>{const d=document.createElement("div");
+  d.className=x.sys?"sys":"msg"+(x.me?" me":"");d.textContent=x.sys||x.t;m.appendChild(d);});m.scrollTop=m.scrollHeight;}
+
+/* ---- タブとスタート ---- */
+function tab(t){stop();["feed","proj","msg"].forEach(k=>{$("#v-"+k).hidden=k!==t;$("#t-"+k).setAttribute("aria-selected",k===t);});
+  if(t==="feed"){audioOn=false;document.querySelectorAll("#feed canvas").forEach(paint);}
+  if(t==="proj")renderProj();if(t==="msg"){unread=0;$("#badge").textContent="";renderList();}}
+$("#t-feed").onclick=()=>tab("feed");$("#t-proj").onclick=()=>tab("proj");$("#t-msg").onclick=()=>tab("msg");
+$("#mychips").innerHTML=ROLES.map(r=>`<button aria-pressed="false">${r}</button>`).join("");
+[...$("#mychips").children].forEach(b=>b.onclick=()=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"));
+$("#go").onclick=()=>{me=[...$("#mychips").children].filter(b=>b.getAttribute("aria-pressed")==="true").map(b=>b.textContent);
+  $("#me-pill").textContent=me.length?"あなた："+me.join("・"):"試作版";$("#start").hidden=true;try{ctx();}catch(e){}
+  document.querySelectorAll("#feed canvas").forEach(paint);if(!$("#v-proj").hidden)renderProj();};
+const ro=new ResizeObserver(()=>document.querySelectorAll("#feed canvas").forEach(paint));ro.observe($("#feed"));
+renderChips();renderFeed();
+}
+</script>
+</body>
+</html>
